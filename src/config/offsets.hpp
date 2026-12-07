@@ -1,0 +1,55 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <string_view>
+
+namespace bp::config {
+
+// Build-dependent offsets for 8 Ball Pool (Android ARM64).
+// All offsets are RVAs relative to target_module base.
+// Marked std::nullopt until verified against a specific APK/libgame.so build.
+struct Offsets {
+    std::string_view target_module = "libgame.so";
+    std::string_view expected_build = "UNKNOWN_BUILD";
+
+    // Core singletons / managers (RVA)
+    std::optional<uintptr_t> game_manager_ptr = std::nullopt;
+    std::optional<uintptr_t> table_ptr_offset = std::nullopt;
+
+    // Table -> Balls & Pockets (struct offsets)
+    std::optional<uintptr_t> ball_list_offset = std::nullopt;
+    std::optional<uintptr_t> ball_count_offset = std::nullopt;
+    std::optional<uintptr_t> ball_pos_x_offset = std::nullopt;
+    std::optional<uintptr_t> ball_pos_y_offset = std::nullopt;
+    std::optional<uintptr_t> ball_radius_offset = std::nullopt;
+    std::optional<uintptr_t> ball_type_offset = std::nullopt;
+
+    // Cue / Aiming (struct offsets)
+    std::optional<uintptr_t> cue_angle_offset = std::nullopt;
+    std::optional<uintptr_t> cue_power_offset = std::nullopt;
+    std::optional<uintptr_t> is_my_turn_offset = std::nullopt;
+
+    // Functions (RVA)
+    std::optional<uintptr_t> fn_shoot = std::nullopt;
+
+    constexpr bool has_guideline_offsets() const {
+        return game_manager_ptr.has_value() &&
+               table_ptr_offset.has_value() &&
+               ball_list_offset.has_value() &&
+               ball_count_offset.has_value() &&
+               ball_pos_x_offset.has_value() &&
+               ball_pos_y_offset.has_value() &&
+               cue_angle_offset.has_value();
+    }
+
+    constexpr bool has_auto_aim_offsets() const {
+        return has_guideline_offsets() &&
+               cue_power_offset.has_value() &&
+               is_my_turn_offset.has_value();
+    }
+};
+
+inline Offsets g_offsets{};
+
+} // namespace bp::config
