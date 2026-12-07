@@ -4,6 +4,7 @@
 #include "memory/safe_mem.hpp"
 
 #include <android/log.h>
+#include <dlfcn.h>
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <cstdio>
@@ -14,6 +15,29 @@
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, "8bp_mod", __VA_ARGS__)
 
 namespace {
+
+using ObjcGetClassFn = void* (*)(const char*);
+using SelRegisterNameFn = void* (*)(const char*);
+using ObjcMsgSendFn = void* (*)(void*, void*, ...);
+
+void test_objc_runtime() {
+    auto p_objc_getClass = reinterpret_cast<ObjcGetClassFn>(dlsym(RTLD_DEFAULT, "objc_getClass"));
+    auto p_sel_registerName = reinterpret_cast<SelRegisterNameFn>(dlsym(RTLD_DEFAULT, "sel_registerName"));
+    auto p_objc_msgSend = reinterpret_cast<ObjcMsgSendFn>(dlsym(RTLD_DEFAULT, "objc_msgSend"));
+
+    LOGI("ObjC symbols: getClass=%p sel=%p msgSend=%p",
+         p_objc_getClass, p_sel_registerName, p_objc_msgSend);
+
+    if (p_objc_getClass && p_sel_registerName && p_objc_msgSend) {
+        void* gm_cls = p_objc_getClass("GameManager");
+        LOGI("GameManager class = %p", gm_cls);
+        if (gm_cls) {
+            void* sel_shared = p_sel_registerName("sharedGameManager");
+            void* gm = p_objc_msgSend(gm_cls, sel_shared);
+            LOGI("sharedGameManager = %p", gm);
+        }
+    }
+}
 
 void dump_module_once(const bp::mem::ModuleInfo& mod) {
     const char* paths[] = {
@@ -124,10 +148,9 @@ void mod_worker() {
          mod->size);
 
     if (!bp::config::g_offsets.has_guideline_offsets()) {
-        LOGW("Offsets are UNSET for build '%s'. Waiting 5s then dumping module...",
-             bp::config::g_offsets.expected_build.data());
+        LOGI("Testing ObjC runtime on decrypted module...");
         std::this_thread::sleep_for(std::chrono::seconds(5));
-        dump_module_once(*mod);
+        test_objc_runtime();
         return;
     }
 
