@@ -6,6 +6,7 @@
 #include <android/log.h>
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
+#include <cstdio>
 #include <thread>
 #include <chrono>
 
@@ -13,6 +14,22 @@
 #define LOGW(...) __android_log_print(ANDROID_LOG_WARN, "8bp_mod", __VA_ARGS__)
 
 namespace {
+
+void dump_module_once(const bp::mem::ModuleInfo& mod) {
+    const char* paths[] = {
+        "/sdcard/Download/dumped_libgame.so",
+        "/data/data/com.miniclip.eightballpool/files/dumped_libgame.so"
+    };
+    for (const char* path : paths) {
+        FILE* f = std::fopen(path, "wb");
+        if (!f) continue;
+        size_t written = std::fwrite(reinterpret_cast<const void*>(mod.base), 1, mod.size, f);
+        std::fclose(f);
+        LOGI("Dumped %zu / %zu bytes to %s", written, mod.size, path);
+        return;
+    }
+    LOGW("Failed to open any output path for dump");
+}
 
 void mod_worker() {
     LOGI("8bp_mod initialized. Waiting for target module: %s", bp::config::g_offsets.target_module.data());
@@ -35,8 +52,10 @@ void mod_worker() {
          mod->size);
 
     if (!bp::config::g_offsets.has_guideline_offsets()) {
-        LOGW("Offsets are UNSET for build '%s'. Fill src/config/offsets.hpp to enable Guideline & Auto-Aim.",
+        LOGW("Offsets are UNSET for build '%s'. Waiting 5s then dumping module...",
              bp::config::g_offsets.expected_build.data());
+        std::this_thread::sleep_for(std::chrono::seconds(5));
+        dump_module_once(*mod);
         return;
     }
 

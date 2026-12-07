@@ -10,7 +10,7 @@ namespace bp::config {
 // All offsets are RVAs relative to target_module base.
 // Marked std::nullopt until verified against a specific APK/libgame.so build.
 struct Offsets {
-    std::string_view target_module = "libgame.so";
+    std::string_view target_module = "libgame-BPM-";
     std::string_view expected_build = "UNKNOWN_BUILD";
 
     // Core singletons / managers (RVA)
