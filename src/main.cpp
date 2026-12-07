@@ -17,6 +17,7 @@ namespace {
 
 void dump_module_once(const bp::mem::ModuleInfo& mod) {
     const char* paths[] = {
+        "/sdcard/Android/data/com.miniclip.eightballpool/files/dumped_libgame.so",
         "/sdcard/Download/dumped_libgame.so",
         "/data/data/com.miniclip.eightballpool/files/dumped_libgame.so"
     };
