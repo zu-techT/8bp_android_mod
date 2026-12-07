@@ -91,7 +91,27 @@ void mod_worker() {
     }
 
     if (!mod.has_value()) {
-        LOGW("Target module %s not found in /proc/self/maps", bp::config::g_offsets.target_module.data());
+        LOGW("Target module %s not found in /proc/self/maps. Logging large r-xp regions:",
+             bp::config::g_offsets.target_module.data());
+        FILE* maps = std::fopen("/proc/self/maps", "r");
+        if (maps) {
+            char line[512];
+            while (std::fgets(line, sizeof(line), maps)) {
+                uintptr_t start = 0, end = 0;
+                char perms[8] = {};
+                if (std::sscanf(line, "%lx-%lx %7s", &start, &end, perms) == 3) {
+                    size_t sz = end - start;
+                    if (perms[0] == 'r' && perms[2] == 'x' && sz >= 512 * 1024) {
+                        LOGI("r-xp region: 0x%lx-0x%lx (%zu KB) | %s",
+                             static_cast<unsigned long>(start),
+                             static_cast<unsigned long>(end),
+                             sz / 1024,
+                             line);
+                    }
+                }
+            }
+            std::fclose(maps);
+        }
         return;
     }
 
