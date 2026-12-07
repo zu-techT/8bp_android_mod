@@ -21,15 +21,63 @@ void dump_module_once(const bp::mem::ModuleInfo& mod) {
         "/sdcard/Download/dumped_libgame.so",
         "/data/data/com.miniclip.eightballpool/files/dumped_libgame.so"
     };
+    FILE* out = nullptr;
+    const char* used_path = nullptr;
     for (const char* path : paths) {
-        FILE* f = std::fopen(path, "wb");
-        if (!f) continue;
-        size_t written = std::fwrite(reinterpret_cast<const void*>(mod.base), 1, mod.size, f);
-        std::fclose(f);
-        LOGI("Dumped %zu / %zu bytes to %s", written, mod.size, path);
+        out = std::fopen(path, "wb");
+        if (out) {
+            used_path = path;
+            break;
+        }
+    }
+    if (!out) {
+        LOGW("Failed to open any output path for dump");
         return;
     }
-    LOGW("Failed to open any output path for dump");
+
+    FILE* maps = std::fopen("/proc/self/maps", "r");
+    if (!maps) {
+        std::fclose(out);
+        return;
+    }
+
+    char line[512];
+    uintptr_t cursor = mod.base;
+    size_t total_written = 0;
+    while (std::fgets(line, sizeof(line), maps)) {
+        if (!std::strstr(line, bp::config::g_offsets.target_module.data())) continue;
+        uintptr_t start = 0, end = 0;
+        char perms[8] = {};
+        if (std::sscanf(line, "%lx-%lx %7s", &start, &end, perms) != 3) continue;
+        if (start > cursor) {
+            // Zero-pad gap to preserve RVA alignment
+            size_t gap = start - cursor;
+            char zeros[4096] = {};
+            while (gap > 0) {
+                size_t chunk = gap > sizeof(zeros) ? sizeof(zeros) : gap;
+                std::fwrite(zeros, 1, chunk, out);
+                gap -= chunk;
+            }
+            cursor = start;
+        }
+        size_t seg_size = end - start;
+        if (perms[0] == 'r') {
+            total_written += std::fwrite(reinterpret_cast<const void*>(start), 1, seg_size, out);
+        } else {
+            char zeros[4096] = {};
+            size_t rem = seg_size;
+            while (rem > 0) {
+                size_t chunk = rem > sizeof(zeros) ? sizeof(zeros) : rem;
+                std::fwrite(zeros, 1, chunk, out);
+                rem -= chunk;
+            }
+        }
+        cursor = end;
+    }
+
+    std::fclose(maps);
+    std::fclose(out);
+    LOGI("Safely dumped %zu bytes to %s", total_written, used_path);
 }
 
 void mod_worker() {
