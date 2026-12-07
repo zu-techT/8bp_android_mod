@@ -45,7 +45,10 @@ void dump_module_once(const bp::mem::ModuleInfo& mod) {
     uintptr_t cursor = mod.base;
     size_t total_written = 0;
     while (std::fgets(line, sizeof(line), maps)) {
-        if (!std::strstr(line, bp::config::g_offsets.target_module.data())) continue;
+        bool match = (std::strstr(line, bp::config::g_offsets.target_module.data()) != nullptr) ||
+                     (std::strstr(line, "/data/data/com.miniclip.eightballpool/") != nullptr &&
+                      std::strstr(line, "(deleted)") != nullptr);
+        if (!match) continue;
         uintptr_t start = 0, end = 0;
         char perms[8] = {};
         if (std::sscanf(line, "%lx-%lx %7s", &start, &end, perms) != 3) continue;

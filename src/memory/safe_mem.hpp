@@ -21,7 +21,10 @@ inline std::optional<ModuleInfo> find_module(std::string_view module_name) {
     ModuleInfo info{};
     char line[512];
     while (std::fgets(line, sizeof(line), f)) {
-        if (std::strstr(line, module_name.data())) {
+        bool match = (std::strstr(line, module_name.data()) != nullptr) ||
+                     (std::strstr(line, "/data/data/com.miniclip.eightballpool/") != nullptr &&
+                      std::strstr(line, "(deleted)") != nullptr);
+        if (match) {
             uintptr_t start = 0;
             uintptr_t end = 0;
             if (std::sscanf(line, "%lx-%lx", &start, &end) == 2) {
