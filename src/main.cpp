@@ -17,26 +17,21 @@
 namespace {
 
 using ObjcGetClassFn = void* (*)(const char*);
-using SelRegisterNameFn = void* (*)(const char*);
-using ObjcMsgSendFn = void* (*)(void*, void*, ...);
+using ObjcLookupImpFn = void* (*)(void* obj, void* sel);
 
-void test_objc_runtime() {
-    auto p_objc_getClass = reinterpret_cast<ObjcGetClassFn>(dlsym(RTLD_DEFAULT, "objc_getClass"));
-    auto p_sel_registerName = reinterpret_cast<SelRegisterNameFn>(dlsym(RTLD_DEFAULT, "sel_registerName"));
-    auto p_objc_msgSend = reinterpret_cast<ObjcMsgSendFn>(dlsym(RTLD_DEFAULT, "objc_msgSend"));
+void run_objc_mod(uintptr_t base) {
+    auto get_cls = reinterpret_cast<ObjcGetClassFn>(base + *bp::config::g_offsets.fn_objc_get_class);
+    auto lookup_imp = reinterpret_cast<ObjcLookupImpFn>(base + *bp::config::g_offsets.fn_objc_lookup_imp);
 
-    LOGI("ObjC symbols: getClass=%p sel=%p msgSend=%p",
-         p_objc_getClass, p_sel_registerName, p_objc_msgSend);
+    void* gm_cls = get_cls("GameManager");
+    void* tbl_cls = get_cls("Table");
+    LOGI("Cocotron runtime: GameManager=%p Table=%p", gm_cls, tbl_cls);
+    if (!gm_cls) return;
 
-    if (p_objc_getClass && p_sel_registerName && p_objc_msgSend) {
-        void* gm_cls = p_objc_getClass("GameManager");
-        LOGI("GameManager class = %p", gm_cls);
-        if (gm_cls) {
-            void* sel_shared = p_sel_registerName("sharedGameManager");
-            void* gm = p_objc_msgSend(gm_cls, sel_shared);
-            LOGI("sharedGameManager = %p", gm);
-        }
-    }
+    void* sel_wide = reinterpret_cast<void*>(base + *bp::config::g_offsets.sel_set_wide_guideline);
+    void* sel_aim = reinterpret_cast<void*>(base + *bp::config::g_offsets.sel_set_aim_angle);
+    LOGI("Selectors: setWideGuideline=%p setAimAngle=%p", sel_wide, sel_aim);
+    (void)lookup_imp;
 }
 
 void dump_module_once(const bp::mem::ModuleInfo& mod) {
@@ -148,9 +143,9 @@ void mod_worker() {
          mod->size);
 
     if (!bp::config::g_offsets.has_guideline_offsets()) {
-        LOGI("Testing ObjC runtime on decrypted module...");
+        LOGI("Running Cocotron ObjC resolver on decrypted module...");
         std::this_thread::sleep_for(std::chrono::seconds(5));
-        test_objc_runtime();
+        run_objc_mod(mod->base);
         return;
     }
 

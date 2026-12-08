@@ -13,6 +13,10 @@ struct Offsets {
     std::string_view target_module = "libgame-BPM-";
     std::string_view expected_build = "BPM-GooglePlay-Gold-Release-Module-4098";
 
+    // Verified Cocotron ObjC runtime RVAs (from IDA Pseudocode-A on dumped_libgame.so)
+    std::optional<uintptr_t> fn_objc_get_class   = 0x3A4FA00;
+    std::optional<uintptr_t> fn_objc_lookup_imp  = 0x3A510EC;
+
     // Verified class/selref metadata RVAs from dumped_libgame.so (base 0x6d32670000)
     std::optional<uintptr_t> cls_game_manager = 0x444c0d8;
     std::optional<uintptr_t> cls_table        = 0x4949490;
