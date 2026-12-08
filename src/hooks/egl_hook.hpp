@@ -1,5 +1,10 @@
 #pragma once
 
+#include "../config/offsets.hpp"
+#include "../features/game_state.hpp"
+#include "../math/pool_physics.hpp"
+#include "../memory/safe_mem.hpp"
+
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <dlfcn.h>
@@ -72,13 +77,49 @@ inline void draw_ndc_line(float x1, float y1, float x2, float y2, float r, float
     glUseProgram(static_cast<GLuint>(prev_prog));
 }
 
+inline uintptr_t g_target_base = 0;
+inline size_t g_target_size = 0;
+
 inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     // Draw subtle top-center indicator line confirming active GLES2 hook
     draw_ndc_line(-0.15f, 0.92f, 0.15f, 0.92f, 0.0f, 1.0f, 0.4f, 0.85f);
+
+    if (g_target_base != 0 && config::g_offsets.has_guideline_offsets()) {
+        mem::ModuleInfo mod{g_target_base, g_target_size};
+        if (auto snap = features::read_game_snapshot(mod)) {
+            math::TableBounds bounds{-100.0, 100.0, -50.0, 50.0, {}};
+            auto traj = math::compute_trajectory(
+                snap->cue_pos,
+                snap->cue_angle_rad,
+                1.0,
+                bounds,
+                snap->balls,
+                features::g_settings.cushion_bounces ? features::g_settings.max_bounces : 0);
+            for (const auto& seg : traj.cue_segments) {
+                draw_ndc_line(
+                    static_cast<float>(seg.start.x / 100.0),
+                    static_cast<float>(seg.start.y / 50.0),
+                    static_cast<float>(seg.end.x / 100.0),
+                    static_cast<float>(seg.end.y / 50.0),
+                    0.0f, 1.0f, 0.4f, 0.9f);
+            }
+            if (traj.target_segment.has_value()) {
+                draw_ndc_line(
+                    static_cast<float>(traj.target_segment->start.x / 100.0),
+                    static_cast<float>(traj.target_segment->start.y / 50.0),
+                    static_cast<float>(traj.target_segment->end.x / 100.0),
+                    static_cast<float>(traj.target_segment->end.y / 50.0),
+                    1.0f, 0.85f, 0.0f, 0.9f);
+            }
+        }
+    }
+
     return o_eglSwapBuffers ? o_eglSwapBuffers(dpy, surface) : EGL_FALSE;
 }
 
-inline bool install_egl_got_hook(uintptr_t module_base) {
+inline bool install_egl_got_hook(uintptr_t module_base, size_t module_size = 0) {
+    g_target_base = module_base;
+    g_target_size = module_size;
     void* target = dlsym(RTLD_DEFAULT, "eglSwapBuffers");
     if (!target || module_base == 0) return false;
 
