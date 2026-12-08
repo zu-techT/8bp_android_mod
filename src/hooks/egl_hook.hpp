@@ -80,47 +80,7 @@ inline void draw_ndc_line(float x1, float y1, float x2, float y2, float r, float
 
 inline uintptr_t g_target_base = 0;
 inline size_t g_target_size = 0;
-inline bool g_logged_match = false;
 inline void* g_live_table = nullptr;
-
-using SetAimAngleFn = int64_t (*)(void* self, void* sel, double* angle_ptr);
-inline SetAimAngleFn o_setAimAngle = nullptr;
-
-inline int64_t hk_setAimAngle(void* self, void* sel, double* angle_ptr) {
-    if (self) g_live_table = self;
-    return o_setAimAngle ? o_setAimAngle(self, sel, angle_ptr) : 0;
-}
-
-inline void write_arm64_abs_jump(void* dst, void* target) {
-    auto* code = reinterpret_cast<uint32_t*>(dst);
-    code[0] = 0x58000050; // LDR X16, #8
-    code[1] = 0xD61F0200; // BR X16
-    auto addr = reinterpret_cast<uint64_t>(target);
-    std::memcpy(&code[2], &addr, sizeof(addr));
-}
-
-inline bool install_table_inline_hook(uintptr_t base) {
-    uintptr_t target = base + *config::g_offsets.fn_set_aim_angle;
-    void* tramp = mmap(nullptr, 4096, PROT_READ | PROT_WRITE | PROT_EXEC,
-                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (tramp == MAP_FAILED) return false;
-
-    std::memcpy(tramp, reinterpret_cast<const void*>(target), 16);
-    write_arm64_abs_jump(reinterpret_cast<uint8_t*>(tramp) + 16,
-                         reinterpret_cast<void*>(target + 16));
-    __builtin___clear_cache(reinterpret_cast<char*>(tramp),
-                            reinterpret_cast<char*>(tramp) + 32);
-    o_setAimAngle = reinterpret_cast<SetAimAngleFn>(tramp);
-
-    const size_t page_size = static_cast<size_t>(sysconf(_SC_PAGESIZE));
-    uintptr_t page = target & ~(page_size - 1);
-    mprotect(reinterpret_cast<void*>(page), page_size, PROT_READ | PROT_WRITE | PROT_EXEC);
-    write_arm64_abs_jump(reinterpret_cast<void*>(target),
-                         reinterpret_cast<void*>(&hk_setAimAngle));
-    __builtin___clear_cache(reinterpret_cast<char*>(target),
-                            reinterpret_cast<char*>(target) + 16);
-    return true;
-}
 
 template <typename Ret, typename... Args>
 inline Ret call_objc(uintptr_t base, void* obj, uintptr_t sel_rva, Args... args) {
