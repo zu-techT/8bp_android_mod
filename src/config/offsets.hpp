@@ -31,7 +31,7 @@ struct Offsets {
     std::optional<uintptr_t> table_ptr_offset = std::nullopt;
 
     // Table -> Balls & Pockets (struct offsets)
-    std::optional<uintptr_t> ball_list_offset = std::nullopt;
+    std::optional<uintptr_t> ball_list_offset = 0x498; // Table + 0x498 -> mBalls
     std::optional<uintptr_t> ball_count_offset = std::nullopt;
     std::optional<uintptr_t> ball_pos_x_offset = std::nullopt;
     std::optional<uintptr_t> ball_pos_y_offset = std::nullopt;
