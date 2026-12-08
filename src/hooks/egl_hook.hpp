@@ -81,22 +81,6 @@ inline void draw_ndc_line(float x1, float y1, float x2, float y2, float r, float
 inline uintptr_t g_target_base = 0;
 inline size_t g_target_size = 0;
 inline bool g_logged_scene = false;
-inline void* g_gm_class = nullptr;
-
-inline void* find_game_manager_in_scene(void* scene, void* gm_cls) {
-    if (!scene || !gm_cls) return nullptr;
-    auto* base_ptr = reinterpret_cast<uintptr_t*>(scene);
-    // Check direct child pointers inside CCScene (0x00..0x200)
-    for (size_t i = 0; i < 64; ++i) {
-        uintptr_t candidate = base_ptr[i];
-        if (!mem::is_plausible_ptr(candidate)) continue;
-        uintptr_t isa = *reinterpret_cast<uintptr_t*>(candidate);
-        if (isa == reinterpret_cast<uintptr_t>(gm_cls)) {
-            return reinterpret_cast<void*>(candidate);
-        }
-    }
-    return nullptr;
-}
 
 inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     // Draw subtle top-center indicator line confirming active GLES2 hook
@@ -105,19 +89,9 @@ inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     if (g_target_base != 0 && !g_logged_scene) {
         g_logged_scene = true;
         using SharedManagerFn = void* (*)();
-        using ObjcGetClassFn = void* (*)(const char*);
         auto fn_shared = reinterpret_cast<SharedManagerFn>(g_target_base + 0x3BDF3D4);
-        auto get_cls = reinterpret_cast<ObjcGetClassFn>(g_target_base + *config::g_offsets.fn_objc_get_class);
-        g_gm_class = get_cls("GameManager");
         void* scene = fn_shared();
-        void* gm = find_game_manager_in_scene(scene, g_gm_class);
-        void* table = nullptr;
-        if (gm && config::g_offsets.table_ptr_offset) {
-            table = *reinterpret_cast<void**>(reinterpret_cast<uintptr_t>(gm) + *config::g_offsets.table_ptr_offset);
-        }
-        __android_log_print(ANDROID_LOG_INFO, "8bp_mod",
-                            "scene=%p gm_cls=%p GameManager*=%p Table*=%p",
-                            scene, g_gm_class, gm, table);
+        __android_log_print(ANDROID_LOG_INFO, "8bp_mod", "sharedManager() -> runningScene=%p", scene);
     }
 
     if (g_target_base != 0 && config::g_offsets.has_guideline_offsets()) {
