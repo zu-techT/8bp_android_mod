@@ -91,6 +91,25 @@ inline Ret call_objc(uintptr_t base, void* obj, uintptr_t sel_rva, Args... args)
     return reinterpret_cast<Fn>(imp)(obj, sel, args...);
 }
 
+inline void* find_gm_recursive(uintptr_t base, void* node, void* gm_cls, int depth) {
+    if (!node || !gm_cls || depth > 3) return nullptr;
+    if (*reinterpret_cast<uintptr_t*>(node) == reinterpret_cast<uintptr_t>(gm_cls)) {
+        return node;
+    }
+    void* children = call_objc<void*>(base, node, 0x4c6ee48);
+    if (!children) return nullptr;
+    size_t count = call_objc<size_t>(base, children, 0x4b6eb00);
+    if (count > 64) count = 64;
+    for (size_t i = 0; i < count; ++i) {
+        void* child = call_objc<void*>(base, children, 0x417e0e8, i);
+        if (!child) continue;
+        if (void* found = find_gm_recursive(base, child, gm_cls, depth + 1)) {
+            return found;
+        }
+    }
+    return nullptr;
+}
+
 inline void* find_game_manager_safe(uintptr_t base) {
     using SharedManagerFn = void* (*)();
     using ObjcGetClassFn = void* (*)(const char*);
@@ -99,21 +118,7 @@ inline void* find_game_manager_safe(uintptr_t base) {
 
     void* scene = fn_shared();
     void* gm_cls = get_cls("GameManager");
-    if (!scene || !gm_cls) return nullptr;
-
-    void* children = call_objc<void*>(base, scene, 0x4c6ee48);
-    if (!children) return nullptr;
-
-    size_t count = call_objc<size_t>(base, children, 0x4b6eb00);
-    if (count > 64) count = 64;
-    for (size_t i = 0; i < count; ++i) {
-        void* child = call_objc<void*>(base, children, 0x417e0e8, i);
-        if (!child) continue;
-        if (*reinterpret_cast<uintptr_t*>(child) == reinterpret_cast<uintptr_t>(gm_cls)) {
-            return child;
-        }
-    }
-    return nullptr;
+    return find_gm_recursive(base, scene, gm_cls, 0);
 }
 
 inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
