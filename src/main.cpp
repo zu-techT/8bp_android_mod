@@ -1,5 +1,6 @@
 #include "config/offsets.hpp"
 #include "features/game_state.hpp"
+#include "hooks/egl_hook.hpp"
 #include "math/pool_physics.hpp"
 #include "memory/safe_mem.hpp"
 
