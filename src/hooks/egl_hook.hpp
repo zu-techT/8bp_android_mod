@@ -3,7 +3,11 @@
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <dlfcn.h>
+#include <elf.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #include <cstdint>
+#include <cstring>
 
 namespace bp::hooks {
 
@@ -66,6 +70,53 @@ inline void draw_ndc_line(float x1, float y1, float x2, float y2, float r, float
     glDisableVertexAttribArray(static_cast<GLuint>(g_pos_loc));
 
     glUseProgram(static_cast<GLuint>(prev_prog));
+}
+
+inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
+    // Draw subtle top-center indicator line confirming active GLES2 hook
+    draw_ndc_line(-0.15f, 0.92f, 0.15f, 0.92f, 0.0f, 1.0f, 0.4f, 0.85f);
+    return o_eglSwapBuffers ? o_eglSwapBuffers(dpy, surface) : EGL_FALSE;
+}
+
+inline bool install_egl_got_hook(uintptr_t module_base) {
+    void* target = dlsym(RTLD_DEFAULT, "eglSwapBuffers");
+    if (!target || module_base == 0) return false;
+
+    const auto* ehdr = reinterpret_cast<const Elf64_Ehdr*>(module_base);
+    if (std::memcmp(ehdr->e_ident, ELFMAG, SELFMAG) != 0) return false;
+
+    const auto* phdr = reinterpret_cast<const Elf64_Phdr*>(module_base + ehdr->e_phoff);
+    const Elf64_Dyn* dyn = nullptr;
+    for (int i = 0; i < ehdr->e_phnum; ++i) {
+        if (phdr[i].p_type == PT_DYNAMIC) {
+            dyn = reinterpret_cast<const Elf64_Dyn*>(module_base + phdr[i].p_vaddr);
+            break;
+        }
+    }
+    if (!dyn) return false;
+
+    uintptr_t jmprel = 0;
+    size_t pltrelsz = 0;
+    for (; dyn->d_tag != DT_NULL; ++dyn) {
+        if (dyn->d_tag == DT_JMPREL) jmprel = module_base + dyn->d_un.d_ptr;
+        else if (dyn->d_tag == DT_PLTRELSZ) pltrelsz = dyn->d_un.d_val;
+    }
+    if (!jmprel || !pltrelsz) return false;
+
+    const size_t page_size = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+    const auto* rels = reinterpret_cast<const Elf64_Rela*>(jmprel);
+    const size_t count = pltrelsz / sizeof(Elf64_Rela);
+    for (size_t i = 0; i < count; ++i) {
+        auto* got_slot = reinterpret_cast<void**>(module_base + rels[i].r_offset);
+        if (*got_slot == target) {
+            uintptr_t page = reinterpret_cast<uintptr_t>(got_slot) & ~(page_size - 1);
+            mprotect(reinterpret_cast<void*>(page), page_size, PROT_READ | PROT_WRITE);
+            o_eglSwapBuffers = reinterpret_cast<EglSwapBuffersFn>(*got_slot);
+            *got_slot = reinterpret_cast<void*>(&hk_eglSwapBuffers);
+            return true;
+        }
+    }
+    return false;
 }
 
 } // namespace bp::hooks
