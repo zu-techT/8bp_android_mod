@@ -39,11 +39,12 @@ struct Offsets {
     std::optional<uintptr_t> ball_type_offset = std::nullopt;
 
     // Cue / Aiming (struct offsets)
-    std::optional<uintptr_t> cue_angle_offset = std::nullopt;
+    std::optional<uintptr_t> cue_angle_offset = 0x3E8; // Table + 0x3E8 -> MCNumber* (+0x28 = double mValue)
     std::optional<uintptr_t> cue_power_offset = std::nullopt;
     std::optional<uintptr_t> is_my_turn_offset = std::nullopt;
 
     // Functions (RVA)
+    std::optional<uintptr_t> fn_set_aim_angle = 0x390EB4C;
     std::optional<uintptr_t> fn_shoot = std::nullopt;
 
     constexpr bool has_guideline_offsets() const {
