@@ -81,6 +81,27 @@ inline void draw_ndc_line(float x1, float y1, float x2, float y2, float r, float
 inline uintptr_t g_target_base = 0;
 inline size_t g_target_size = 0;
 inline bool g_logged_match = false;
+inline void* g_live_gm = nullptr;
+
+using UpdateCueFn = void (*)(void* self, void* sel);
+inline UpdateCueFn o_updateVisualPlayer1Cue = nullptr;
+
+inline void hk_updateVisualPlayer1Cue(void* self, void* sel) {
+    if (self) g_live_gm = self;
+    if (o_updateVisualPlayer1Cue) o_updateVisualPlayer1Cue(self, sel);
+}
+
+inline bool install_gm_imp_hook(uintptr_t base) {
+    // GameManager method_list at 0x444b9b8, index 31 = updateVisualPlayer1Cue (IMP = 0x2DAED74)
+    uintptr_t imp_slot = base + 0x444b9b8 + 16 + 31 * 24 + 16;
+    const size_t page_size = static_cast<size_t>(sysconf(_SC_PAGESIZE));
+    uintptr_t page = imp_slot & ~(page_size - 1);
+    mprotect(reinterpret_cast<void*>(page), page_size, PROT_READ | PROT_WRITE);
+    auto* slot = reinterpret_cast<void**>(imp_slot);
+    o_updateVisualPlayer1Cue = reinterpret_cast<UpdateCueFn>(*slot);
+    *slot = reinterpret_cast<void*>(&hk_updateVisualPlayer1Cue);
+    return true;
+}
 
 template <typename Ret, typename... Args>
 inline Ret call_objc(uintptr_t base, void* obj, uintptr_t sel_rva, Args... args) {
@@ -127,7 +148,7 @@ inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     draw_ndc_line(-0.15f, 0.92f, 0.15f, 0.92f, 0.0f, 1.0f, 0.4f, 0.85f);
 
     if (g_target_base != 0) {
-        void* gm = find_game_manager_safe(g_target_base);
+        void* gm = g_live_gm;
         if (gm && config::g_offsets.table_ptr_offset && config::g_offsets.ball_list_offset &&
             config::g_offsets.cue_angle_offset && config::g_offsets.ball_pos_x_offset &&
             config::g_offsets.ball_pos_y_offset) {
