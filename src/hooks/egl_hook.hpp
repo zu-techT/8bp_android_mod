@@ -80,46 +80,98 @@ inline void draw_ndc_line(float x1, float y1, float x2, float y2, float r, float
 
 inline uintptr_t g_target_base = 0;
 inline size_t g_target_size = 0;
-inline bool g_logged_scene = false;
+
+template <typename Ret, typename... Args>
+inline Ret call_objc(uintptr_t base, void* obj, uintptr_t sel_rva, Args... args) {
+    using LookupFn = void* (*)(void*, void*);
+    auto lookup = reinterpret_cast<LookupFn>(base + *config::g_offsets.fn_objc_lookup_imp);
+    void* sel = reinterpret_cast<void*>(base + sel_rva);
+    void* imp = lookup(obj, sel);
+    using Fn = Ret (*)(void*, void*, Args...);
+    return reinterpret_cast<Fn>(imp)(obj, sel, args...);
+}
+
+inline void* find_game_manager_safe(uintptr_t base) {
+    using SharedManagerFn = void* (*)();
+    using ObjcGetClassFn = void* (*)(const char*);
+    auto fn_shared = reinterpret_cast<SharedManagerFn>(base + 0x3BDF3D4);
+    auto get_cls = reinterpret_cast<ObjcGetClassFn>(base + *config::g_offsets.fn_objc_get_class);
+
+    void* scene = fn_shared();
+    void* gm_cls = get_cls("GameManager");
+    if (!scene || !gm_cls) return nullptr;
+
+    void* children = call_objc<void*>(base, scene, 0x4c6ee48);
+    if (!children) return nullptr;
+
+    size_t count = call_objc<size_t>(base, children, 0x4b6eb00);
+    if (count > 64) count = 64;
+    for (size_t i = 0; i < count; ++i) {
+        void* child = call_objc<void*>(base, children, 0x417e0e8, i);
+        if (!child) continue;
+        if (*reinterpret_cast<uintptr_t*>(child) == reinterpret_cast<uintptr_t>(gm_cls)) {
+            return child;
+        }
+    }
+    return nullptr;
+}
 
 inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     // Draw subtle top-center indicator line confirming active GLES2 hook
     draw_ndc_line(-0.15f, 0.92f, 0.15f, 0.92f, 0.0f, 1.0f, 0.4f, 0.85f);
 
-    if (g_target_base != 0 && !g_logged_scene) {
-        g_logged_scene = true;
-        using SharedManagerFn = void* (*)();
-        auto fn_shared = reinterpret_cast<SharedManagerFn>(g_target_base + 0x3BDF3D4);
-        void* scene = fn_shared();
-        __android_log_print(ANDROID_LOG_INFO, "8bp_mod", "sharedManager() -> runningScene=%p", scene);
-    }
+    if (g_target_base != 0) {
+        void* gm = find_game_manager_safe(g_target_base);
+        if (gm && config::g_offsets.table_ptr_offset && config::g_offsets.ball_list_offset &&
+            config::g_offsets.cue_angle_offset && config::g_offsets.ball_pos_x_offset &&
+            config::g_offsets.ball_pos_y_offset) {
+            auto table = *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(gm) + *config::g_offsets.table_ptr_offset);
+            if (mem::is_plausible_ptr(table)) {
+                auto balls_arr = *reinterpret_cast<void**>(table + *config::g_offsets.ball_list_offset);
+                auto cue_num = *reinterpret_cast<uintptr_t*>(table + *config::g_offsets.cue_angle_offset);
+                if (balls_arr && mem::is_plausible_ptr(cue_num)) {
+                    double cue_angle = *reinterpret_cast<double*>(cue_num + 0x28);
+                    size_t n = call_objc<size_t>(g_target_base, balls_arr, 0x4b6eb00);
+                    if (n > 32) n = 32;
 
-    if (g_target_base != 0 && config::g_offsets.has_guideline_offsets()) {
-        mem::ModuleInfo mod{g_target_base, g_target_size};
-        if (auto snap = features::read_game_snapshot(mod)) {
-            math::TableBounds bounds{-100.0, 100.0, -50.0, 50.0, {}};
-            auto traj = math::compute_trajectory(
-                snap->cue_pos,
-                snap->cue_angle_rad,
-                1.0,
-                bounds,
-                snap->balls,
-                features::g_settings.cushion_bounces ? features::g_settings.max_bounces : 0);
-            for (const auto& seg : traj.cue_segments) {
-                draw_ndc_line(
-                    static_cast<float>(seg.start.x / 100.0),
-                    static_cast<float>(seg.start.y / 50.0),
-                    static_cast<float>(seg.end.x / 100.0),
-                    static_cast<float>(seg.end.y / 50.0),
-                    0.0f, 1.0f, 0.4f, 0.9f);
-            }
-            if (traj.target_segment.has_value()) {
-                draw_ndc_line(
-                    static_cast<float>(traj.target_segment->start.x / 100.0),
-                    static_cast<float>(traj.target_segment->start.y / 50.0),
-                    static_cast<float>(traj.target_segment->end.x / 100.0),
-                    static_cast<float>(traj.target_segment->end.y / 50.0),
-                    1.0f, 0.85f, 0.0f, 0.9f);
+                    std::vector<math::BallState> balls;
+                    math::Vec2 cue_pos{};
+                    for (size_t i = 0; i < n; ++i) {
+                        void* b = call_objc<void*>(g_target_base, balls_arr, 0x417e0e8, i);
+                        if (!b) continue;
+                        double bx = *reinterpret_cast<double*>(reinterpret_cast<uintptr_t>(b) + *config::g_offsets.ball_pos_x_offset);
+                        double by = *reinterpret_cast<double*>(reinterpret_cast<uintptr_t>(b) + *config::g_offsets.ball_pos_y_offset);
+                        if (!std::isfinite(bx) || !std::isfinite(by)) continue;
+                        math::BallState st{};
+                        st.id = static_cast<uint32_t>(i);
+                        st.type = (i == 0) ? 0 : 1;
+                        st.pos = {bx, by};
+                        st.radius = 1.0;
+                        if (i == 0) cue_pos = st.pos;
+                        balls.push_back(st);
+                    }
+
+                    if (!balls.empty() && std::isfinite(cue_angle)) {
+                        math::TableBounds bounds{-100.0, 100.0, -50.0, 50.0, {}};
+                        auto traj = math::compute_trajectory(cue_pos, cue_angle, 1.0, bounds, balls, 2);
+                        for (const auto& seg : traj.cue_segments) {
+                            draw_ndc_line(
+                                static_cast<float>(seg.start.x / 100.0),
+                                static_cast<float>(seg.start.y / 50.0),
+                                static_cast<float>(seg.end.x / 100.0),
+                                static_cast<float>(seg.end.y / 50.0),
+                                0.0f, 1.0f, 0.4f, 0.9f);
+                        }
+                        if (traj.target_segment.has_value()) {
+                            draw_ndc_line(
+                                static_cast<float>(traj.target_segment->start.x / 100.0),
+                                static_cast<float>(traj.target_segment->start.y / 50.0),
+                                static_cast<float>(traj.target_segment->end.x / 100.0),
+                                static_cast<float>(traj.target_segment->end.y / 50.0),
+                                1.0f, 0.85f, 0.0f, 0.9f);
+                        }
+                    }
+                }
             }
         }
     }
