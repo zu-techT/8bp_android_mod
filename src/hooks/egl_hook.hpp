@@ -80,6 +80,7 @@ inline void draw_ndc_line(float x1, float y1, float x2, float y2, float r, float
 
 inline uintptr_t g_target_base = 0;
 inline size_t g_target_size = 0;
+inline bool g_logged_match = false;
 
 template <typename Ret, typename... Args>
 inline Ret call_objc(uintptr_t base, void* obj, uintptr_t sel_rva, Args... args) {
@@ -157,6 +158,13 @@ inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
                     }
 
                     if (!balls.empty() && std::isfinite(cue_angle)) {
+                        if (!g_logged_match) {
+                            g_logged_match = true;
+                            __android_log_print(ANDROID_LOG_INFO, "8bp_mod",
+                                                "MATCH gm=%p table=%lx balls=%zu cue=(%.2f,%.2f) angle=%.3f",
+                                                gm, static_cast<unsigned long>(table), balls.size(),
+                                                cue_pos.x, cue_pos.y, cue_angle);
+                        }
                         math::TableBounds bounds{-100.0, 100.0, -50.0, 50.0, {}};
                         auto traj = math::compute_trajectory(cue_pos, cue_angle, 1.0, bounds, balls, 2);
                         for (const auto& seg : traj.cue_segments) {
