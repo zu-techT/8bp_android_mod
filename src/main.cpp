@@ -33,10 +33,10 @@ void run_objc_mod(uintptr_t base) {
     void* sel_aim = reinterpret_cast<void*>(base + *bp::config::g_offsets.sel_set_aim_angle);
     LOGI("Selectors: setWideGuideline=%p setAimAngle=%p", sel_wide, sel_aim);
     bool hooked = bp::hooks::install_egl_got_hook(base);
-    bool gm_hooked = bp::hooks::install_gm_imp_hook(base);
-    LOGI("eglSwapBuffers GOT hook: %s | GM IMP hook: %s",
+    bool tbl_hooked = bp::hooks::install_table_inline_hook(base);
+    LOGI("eglSwapBuffers GOT hook: %s | setAimAngle inline hook: %s",
          hooked ? "OK" : "NOT_FOUND",
-         gm_hooked ? "OK" : "FAIL");
+         tbl_hooked ? "OK" : "FAIL");
     (void)lookup_imp;
 }
 

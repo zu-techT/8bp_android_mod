@@ -81,25 +81,44 @@ inline void draw_ndc_line(float x1, float y1, float x2, float y2, float r, float
 inline uintptr_t g_target_base = 0;
 inline size_t g_target_size = 0;
 inline bool g_logged_match = false;
-inline void* g_live_gm = nullptr;
+inline void* g_live_table = nullptr;
 
-using UpdateCueFn = void (*)(void* self, void* sel);
-inline UpdateCueFn o_updateVisualPlayer1Cue = nullptr;
+using SetAimAngleFn = int64_t (*)(void* self, void* sel, double* angle_ptr);
+inline SetAimAngleFn o_setAimAngle = nullptr;
 
-inline void hk_updateVisualPlayer1Cue(void* self, void* sel) {
-    if (self) g_live_gm = self;
-    if (o_updateVisualPlayer1Cue) o_updateVisualPlayer1Cue(self, sel);
+inline int64_t hk_setAimAngle(void* self, void* sel, double* angle_ptr) {
+    if (self) g_live_table = self;
+    return o_setAimAngle ? o_setAimAngle(self, sel, angle_ptr) : 0;
 }
 
-inline bool install_gm_imp_hook(uintptr_t base) {
-    // GameManager method_list at 0x444b9b8, index 31 = updateVisualPlayer1Cue (IMP = 0x2DAED74)
-    uintptr_t imp_slot = base + 0x444b9b8 + 16 + 31 * 24 + 16;
+inline void write_arm64_abs_jump(void* dst, void* target) {
+    auto* code = reinterpret_cast<uint32_t*>(dst);
+    code[0] = 0x58000050; // LDR X16, #8
+    code[1] = 0xD61F0200; // BR X16
+    auto addr = reinterpret_cast<uint64_t>(target);
+    std::memcpy(&code[2], &addr, sizeof(addr));
+}
+
+inline bool install_table_inline_hook(uintptr_t base) {
+    uintptr_t target = base + *config::g_offsets.fn_set_aim_angle;
+    void* tramp = mmap(nullptr, 4096, PROT_READ | PROT_WRITE | PROT_EXEC,
+                       MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (tramp == MAP_FAILED) return false;
+
+    std::memcpy(tramp, reinterpret_cast<const void*>(target), 16);
+    write_arm64_abs_jump(reinterpret_cast<uint8_t*>(tramp) + 16,
+                         reinterpret_cast<void*>(target + 16));
+    __builtin___clear_cache(reinterpret_cast<char*>(tramp),
+                            reinterpret_cast<char*>(tramp) + 32);
+    o_setAimAngle = reinterpret_cast<SetAimAngleFn>(tramp);
+
     const size_t page_size = static_cast<size_t>(sysconf(_SC_PAGESIZE));
-    uintptr_t page = imp_slot & ~(page_size - 1);
-    mprotect(reinterpret_cast<void*>(page), page_size, PROT_READ | PROT_WRITE);
-    auto* slot = reinterpret_cast<void**>(imp_slot);
-    o_updateVisualPlayer1Cue = reinterpret_cast<UpdateCueFn>(*slot);
-    *slot = reinterpret_cast<void*>(&hk_updateVisualPlayer1Cue);
+    uintptr_t page = target & ~(page_size - 1);
+    mprotect(reinterpret_cast<void*>(page), page_size, PROT_READ | PROT_WRITE | PROT_EXEC);
+    write_arm64_abs_jump(reinterpret_cast<void*>(target),
+                         reinterpret_cast<void*>(&hk_setAimAngle));
+    __builtin___clear_cache(reinterpret_cast<char*>(target),
+                            reinterpret_cast<char*>(target) + 16);
     return true;
 }
 
@@ -147,12 +166,11 @@ inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     // Draw subtle top-center indicator line confirming active GLES2 hook
     draw_ndc_line(-0.15f, 0.92f, 0.15f, 0.92f, 0.0f, 1.0f, 0.4f, 0.85f);
 
-    if (g_target_base != 0) {
-        void* gm = g_live_gm;
-        if (gm && config::g_offsets.table_ptr_offset && config::g_offsets.ball_list_offset &&
+    if (g_target_base != 0 && g_live_table != nullptr) {
+        auto table = reinterpret_cast<uintptr_t>(g_live_table);
+        if (config::g_offsets.ball_list_offset &&
             config::g_offsets.cue_angle_offset && config::g_offsets.ball_pos_x_offset &&
             config::g_offsets.ball_pos_y_offset) {
-            auto table = *reinterpret_cast<uintptr_t*>(reinterpret_cast<uintptr_t>(gm) + *config::g_offsets.table_ptr_offset);
             if (mem::is_plausible_ptr(table)) {
                 auto balls_arr = *reinterpret_cast<void**>(table + *config::g_offsets.ball_list_offset);
                 auto cue_num = *reinterpret_cast<uintptr_t*>(table + *config::g_offsets.cue_angle_offset);
@@ -182,8 +200,8 @@ inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
                         if (!g_logged_match) {
                             g_logged_match = true;
                             __android_log_print(ANDROID_LOG_INFO, "8bp_mod",
-                                                "MATCH gm=%p table=%lx balls=%zu cue=(%.2f,%.2f) angle=%.3f",
-                                                gm, static_cast<unsigned long>(table), balls.size(),
+                                                "MATCH table=%lx balls=%zu cue=(%.2f,%.2f) angle=%.3f",
+                                                static_cast<unsigned long>(table), balls.size(),
                                                 cue_pos.x, cue_pos.y, cue_angle);
                         }
                         math::TableBounds bounds{-100.0, 100.0, -50.0, 50.0, {}};
