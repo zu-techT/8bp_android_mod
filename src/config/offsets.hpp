@@ -11,7 +11,16 @@ namespace bp::config {
 // Marked std::nullopt until verified against a specific APK/libgame.so build.
 struct Offsets {
     std::string_view target_module = "libgame-BPM-";
-    std::string_view expected_build = "UNKNOWN_BUILD";
+    std::string_view expected_build = "BPM-GooglePlay-Gold-Release-Module-4098";
+
+    // Verified class/selref metadata RVAs from dumped_libgame.so (base 0x6d32670000)
+    std::optional<uintptr_t> cls_game_manager = 0x444c0d8;
+    std::optional<uintptr_t> cls_table        = 0x4949490;
+    std::optional<uintptr_t> cls_ball         = 0x4185aa8;
+    std::optional<uintptr_t> sel_set_wide_guideline = 0x4a0cb90;
+    std::optional<uintptr_t> sel_set_aim_angle      = 0x4ab74d8;
+    std::optional<uintptr_t> sel_aim_angle          = 0x4ab74b8;
+    std::optional<uintptr_t> sel_get_balls          = 0x42744d8;
 
     // Core singletons / managers (RVA)
     std::optional<uintptr_t> game_manager_ptr = std::nullopt;
