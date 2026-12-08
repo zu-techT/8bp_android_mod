@@ -7,6 +7,7 @@
 
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
+#include <android/log.h>
 #include <dlfcn.h>
 #include <elf.h>
 #include <sys/mman.h>
@@ -79,10 +80,19 @@ inline void draw_ndc_line(float x1, float y1, float x2, float y2, float r, float
 
 inline uintptr_t g_target_base = 0;
 inline size_t g_target_size = 0;
+inline bool g_logged_scene = false;
 
 inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     // Draw subtle top-center indicator line confirming active GLES2 hook
     draw_ndc_line(-0.15f, 0.92f, 0.15f, 0.92f, 0.0f, 1.0f, 0.4f, 0.85f);
+
+    if (g_target_base != 0 && !g_logged_scene) {
+        g_logged_scene = true;
+        using SharedManagerFn = void* (*)();
+        auto fn_shared = reinterpret_cast<SharedManagerFn>(g_target_base + 0x3BDF3D4);
+        void* scene = fn_shared();
+        __android_log_print(ANDROID_LOG_INFO, "8bp_mod", "sharedManager() -> runningScene=%p", scene);
+    }
 
     if (g_target_base != 0 && config::g_offsets.has_guideline_offsets()) {
         mem::ModuleInfo mod{g_target_base, g_target_size};
