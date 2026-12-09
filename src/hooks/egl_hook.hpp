@@ -127,7 +127,7 @@ inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     // Draw subtle top-center indicator line confirming active GLES2 hook
     draw_ndc_line(-0.15f, 0.92f, 0.15f, 0.92f, 0.0f, 1.0f, 0.4f, 0.85f);
 
-    if (g_target_base != 0 && config::g_offsets.game_manager_ptr) {
+    if (false && g_target_base != 0 && config::g_offsets.game_manager_ptr) {
         auto gm_slot = *reinterpret_cast<uintptr_t*>(g_target_base + *config::g_offsets.game_manager_ptr);
         auto gm = mem::is_plausible_ptr(gm_slot) ? *reinterpret_cast<uintptr_t*>(gm_slot) : 0;
         if (mem::is_plausible_ptr(gm) && config::g_offsets.table_ptr_offset &&
