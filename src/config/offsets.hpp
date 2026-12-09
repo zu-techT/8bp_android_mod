@@ -27,7 +27,7 @@ struct Offsets {
     std::optional<uintptr_t> sel_get_balls          = 0x42744d8;
 
     // Core singletons / managers (RVA)
-    std::optional<uintptr_t> game_manager_ptr = std::nullopt;
+    std::optional<uintptr_t> game_manager_ptr = 0x4f8b438; // Verified from Ghidra
     std::optional<uintptr_t> table_ptr_offset = 0x430; // GameManager + 0x430 -> mTable
 
     // Table -> Balls & Pockets (struct offsets)

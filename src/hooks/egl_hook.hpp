@@ -126,11 +126,12 @@ inline EGLBoolean hk_eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
     // Draw subtle top-center indicator line confirming active GLES2 hook
     draw_ndc_line(-0.15f, 0.92f, 0.15f, 0.92f, 0.0f, 1.0f, 0.4f, 0.85f);
 
-    if (g_target_base != 0 && g_live_table != nullptr) {
-        auto table = reinterpret_cast<uintptr_t>(g_live_table);
-        if (config::g_offsets.ball_list_offset &&
-            config::g_offsets.cue_angle_offset && config::g_offsets.ball_pos_x_offset &&
-            config::g_offsets.ball_pos_y_offset) {
+    if (g_target_base != 0 && config::g_offsets.game_manager_ptr) {
+        auto gm = *reinterpret_cast<uintptr_t*>(g_target_base + *config::g_offsets.game_manager_ptr);
+        if (mem::is_plausible_ptr(gm) && config::g_offsets.table_ptr_offset &&
+            config::g_offsets.ball_list_offset && config::g_offsets.cue_angle_offset &&
+            config::g_offsets.ball_pos_x_offset && config::g_offsets.ball_pos_y_offset) {
+            auto table = *reinterpret_cast<uintptr_t*>(gm + *config::g_offsets.table_ptr_offset);
             if (mem::is_plausible_ptr(table)) {
                 auto balls_arr = *reinterpret_cast<void**>(table + *config::g_offsets.ball_list_offset);
                 auto cue_num = *reinterpret_cast<uintptr_t*>(table + *config::g_offsets.cue_angle_offset);
