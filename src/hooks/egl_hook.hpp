@@ -80,6 +80,7 @@ inline void draw_ndc_line(float x1, float y1, float x2, float y2, float r, float
 
 inline uintptr_t g_target_base = 0;
 inline size_t g_target_size = 0;
+inline bool g_logged_match = false;
 inline void* g_live_table = nullptr;
 
 template <typename Ret, typename... Args>
